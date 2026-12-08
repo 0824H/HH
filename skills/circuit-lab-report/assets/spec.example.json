@@ -1,0 +1,25 @@
+{
+  "_说明": "Multisim 电路 spec 模板。复制后改 netlist/output/layout/instruments。参数必须来自实验指导材料，不要用教材常用值替换。",
+  "netlist": "* 阶跃响应电路：200Hz 方波，占空比30%，幅值1V，偏置1V，R=2.5k，C=0.1uF\nXFG1 vin 0 0 FGEN WAVE=SQUARE FREQ=200 AMPLITUDE=1 OFFSET=1 DUTY=30\nR1 vin vout 2.5k\nC1 vout 0 0.1u\nXSC1 vout vin 0 nc1 0 nc2 OSCILLOSCOPE\n",
+  "output": "C:/work/lab3_step.ms14",
+  "layout": {
+    "XFG1": [110, 335],
+    "R1": [330, 300],
+    "C1": [540, 335, 90],
+    "XSC1": [720, 160],
+    "GND": [[110, 440], [540, 455], [790, 260]]
+  },
+  "instruments": {
+    "XSC1": {
+      "timebase": "500us",
+      "a_scale": "1V",
+      "b_scale": "1V",
+      "trigger": "auto"
+    }
+  },
+  "sim_time": "20ms",
+  "colors": {
+    "vout": "red",
+    "vin": "blue"
+  }
+}
