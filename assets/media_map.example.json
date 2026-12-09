@@ -1,9 +1,0 @@
-{
-  "_说明": "图片替换映射模板。键是 docx_media.py list 输出的 word/media 条目名，值是本地新截图绝对路径。",
-  "word/media/image25.png": "C:/work/shots/1_阶跃响应_仿真电路_截图.png",
-  "word/media/image27.png": "C:/work/shots/2_阶跃响应_uC波形_截图.png",
-  "word/media/image29.png": "C:/work/shots/3_积分电路_uC波形_截图.png",
-  "word/media/image30.png": "C:/work/shots/4_微分电路_仿真电路_截图.png",
-  "word/media/image32.png": "C:/work/shots/5_微分电路_uR波形_截图.png",
-  "word/media/image34.png": "C:/work/shots/6_图3-9电路_uC波形_截图.png"
-}
