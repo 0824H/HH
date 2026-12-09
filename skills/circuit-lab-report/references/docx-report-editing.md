@@ -2,11 +2,13 @@
 
 ## 读与写
 
-本机可用腾讯 docx SDK，环境变量 `$TENCENT_DOCX_PYTHON` 指向解释器：
+只需要能 `import docx` 的 Python 解释器（`pip install python-docx`）。哪个解释器装了它就用哪个：
 
 ```bash
-"$TENCENT_DOCX_PYTHON" dump.py "报告.docx"
+python scripts/dump_report.py "报告.docx"
 ```
+
+若当前 `python` 里没有 docx，脚本会提示；换到装了 python-docx 的解释器再跑即可。有的环境用虚拟环境管理，例如 `<venv>/Scripts/python.exe`（Windows）或 `<venv>/bin/python`（macOS/Linux），直接把它当 `python` 用。
 
 ```python
 from docx import Document
@@ -78,7 +80,46 @@ p = insert_paragraph_after(prev_para, text)
 copy_format_from(prev_para, p)
 ```
 
+**插入段落会让后续索引整体偏移。** 要改多处（尤其是同时插文字和图片）时，先把所有目标段落对象一次性取出来，再统一操作：
+
+```python
+p59, p66, p73 = [d.paragraphs[i] for i in (59, 66, 73)]   # 先取
+p59.insert_paragraph_after("...")                          # 后插
+```
+
+`Paragraph` 对象绑定的是 XML 节点，插入新段落不会让它失效，但 `d.paragraphs[66]` 这种按索引临时取会指错位置——这是思考题答案插到题目中间、总结顺序错乱的头号原因。
+
+**先探测 python-docx 是不是阉割版。** 有的环境装的是定制版，`para._element`、`docx.oxml.OxmlElement`、`qn` 都被移除，一用就抛异常。写复杂脚本前先探：
+
+```python
+from docx.oxml import OxmlElement   # 抛 ImportError/AttributeError 就是阉割版
+```
+
+阉割版只能走高层 API：`insert_paragraph_after()`、`add_run().add_picture()`、`run.font.east_asia_name`、`run.bold`。够用，但别写底层 XML 操作。
+
 答案要写成学生口吻：短句、第一人称、允许"大概是""看着像"这类不确定；删掉"综上所述""由此可见""本实验验证了"这类模板腔。公式和技术术语要保留，不能为了口语化把关键结论也删了。
+
+## 实验总结：三块分开，不要混成一段
+
+报告里"实验总结（必写）"的要求通常写着"实验总结、误差分析、心得体会及其它"。很多模板只留一两个空段，容易把三样混着写成一坨。正确做法是拆成三个带小标题的块：
+
+```
+实验总结
+  做了什么、看到什么现象、关键结论（引用自己测到的数）
+
+误差分析
+  误差来源逐条列：元件标称偏差、信号源内阻/幅值漂移、探头电容、
+  万用表交流档精度、光标靠眼睛卡……并说明偏差算不算超限
+
+心得体会
+  具体的一件事：哪个概念原来不懂、哪步操作折腾了几次，
+  不要写"加深了理解""培养了动手能力"这种空话
+```
+
+- 小标题单独成段并加粗（`run.bold = True`），正文另起一段。
+- 三块都是口语化正文，不许出现"综上所述"。
+- 段落不够就 `insert_paragraph_after` 补，别硬塞进一段用换行分隔——导出后仍然是一段，看起来没分开。
+- 同一份材料若有两个实验，两个都要按这个结构各写一遍。
 
 ## 表格：修列宽
 

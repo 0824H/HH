@@ -7,13 +7,26 @@ agent_created: true
 # 电路实验仿真与报告助手
 
 > 显示名称：**电路实验仿真与报告助手**
-> 技术标识：`circuit-lab-report`（用户级 skill，自动触发）
+> 技术标识：`circuit-lab-report`
+
+## 适用平台
+
+本 skill **不绑定任何特定的 AI 工具**，只要求 agent 同时具备两个能力：**能执行 shell 命令**、**能读写本地文件**。满足这两点的都能用。
+
+- 本文件 `SKILL.md` 是纯 Markdown 流程说明。支持 skill 机制的 agent（WorkBuddy、Claude Code 等）会自动加载它；不支持的（Cursor、Codex CLI、Aider、自建 agent）直接把本文件内容贴进对话或 `AGENTS.md`，效果一样。
+- 所有脚本只依赖 Python 标准库（`click_dialogs.py` 额外用 Windows 自带的 `ctypes`），不需要装框架 SDK。
+- 安装路径见 `INSTALL.md`，各 agent 的差异只在那一个目录上。
+
+**唯一的硬约束是 Windows + 已授权的 NI Multisim 14.x**——这是仿真软件本身的限制，换任何 agent 都绕不过去。与 agent 平台无关。
 
 ## 最高优先级：四条铁律（违反即任务失败）
 
 这四条是硬约束，任何情况下都不能打折，尤其是环境不满足时：
 
 1. **必须真实仿真并截图。** 截图只能来自 Multisim 真实窗口（`msim capture` 或用户手动截）。**禁止用 matplotlib / 画图代码 / SVG 伪造电路图和示波器面板**。截不到就停下来说明原因、请用户自己截。
+   - 截图必须是**原始单张**：不许把一个实验的电路图、仪表读数、波形拼接成一张大图，不许用 PIL 在图上加中文标题、箭头或说明条。技术上来自真仿真也不行——加工过的图会被当成假的退回来。
+   - 一个位置需要同时展示电路、读数、波形时，**分别插入多张原图**，一图一段；幅频和相频也分两张放，不左右拼。
+   - 同一张原图不许在不同小节重复使用（例如 2(1) 和 2(2) 都放同一张电路图），会被当成凑数。
 2. **必须填真实数据。** 报告表格里的数值来自 Multisim 仿真（`msim sim` 的 CSV / 示波器读数），再与理论公式核对。**禁止把理论值直接当"实测值"填进去冒充仿真结果**，也禁止估算、编造。
 3. **必须按报告要求把截图放上。** 报告有几个图片空位就放几张，一张都不能少，且每张图要对上它那一节的电路/波形。放完逐张目视检查清晰度和比例。
 4. **必须把该写的都写完。** 空着的表格、思考题、实验总结、结论一律填好。**禁止留空、禁止写"略"/"同上"、禁止只写一半**。
@@ -77,11 +90,21 @@ python scripts/preflight.py
   ```
 - 需要结构化结果时用 `python scripts/preflight.py --json`。
 
+门禁同时检查**当前 Python 解释器**有没有 `python-docx`（回填报告必需）。注意 `capture` 需要的 `pywin32 / numpy / scipy` 也在同一个解释器里查——如果出现"docx 有了但 capture 缺依赖"，说明你在两个 Python 之间来回切。**最省事的做法是让一个 Python 装齐全部依赖**，后续所有命令都用它：
+
+```bash
+python -m pip install python-docx Pillow pywin32 numpy scipy
+```
+
 内置工具链位于 `vendor/multisim-cli/`，入口是 `vendor/multisim-cli/scripts/msim.py`。本 skill 自包含，不需要也不应该去别处找 `msim.py`。所有 `msim` 命令都指这个入口。
 
 ### 阶段一：读指导材料，把要求拆成清单
 
-1. 用 `workbuddy-pptx`（.pptx）或 `workbuddy-office-routing`（.docx）读取原始材料。
+1. 读取原始材料，按文件类型选手段（本流程不绑定具体工具，agent 自带的文档工具优先）：
+   - `.docx`：`python scripts/dump_report.py 材料.docx`（只需 python-docx）
+   - `.pptx`：`pip install python-pptx` 后用 python-pptx 提取文字；装不上时退回解压读 `ppt/slides/slideN.xml` 里的 `<a:t>` 节点
+   - `.pdf`：`pdftotext`、`pymupdf`（`pip install pymupdf`）或任意可用工具
+   - 目标文件是图片/扫描件：用 agent 自己的读图能力直接看
 2. 提取四类信息并记录：
    - 每个电路的元件参数（R、C、信号源频率/幅值/占空比/偏置、电位器百分比）
    - 表格的标题、表头每一列的含义（是 τ、2τ…还是 tp/5、2tp/5…）
@@ -156,12 +179,16 @@ python scripts/preflight.py
 |---|---|---|
 | preflight 报 STOP | Multisim/32位Python/元件库缺失 | 按各项 `fix`；Multisim 本体需用户自装并授权；依赖可用 `msim.py setup --capture` |
 | capture 一直超时 | Multisim 启动/许可对话框挡住 | 并行跑 `scripts/click_dialogs.py` |
-| 波形是一条平线 | 示波器 `trigger` 为 `none` | 改 `auto` |
+| 万用表屏幕显示 `----` | 仿真已停止读数清零，或停在电阻档、信号模式是 DC | `sim_time` 设 8s；XML 改 `NI_EWB_MEASUREMENT_MODE`（1电压/0电流）和 `NI_EWB_SIGNAL_MODE`（0=AC）；F5 运行后 F6 暂停再抓 |
+| 波形只扫到左半屏 | 在仿真运行中抓的图，示波器还在扫描 | 等停止后抓，或用 F6 暂停法；用像素跨度自检是否低于 70% 屏宽 |
+| 波形是一条平线 | 示波器 `trigger` 为 `none`；或 A 通道接了元件下端（≈地） | 改 `auto`；A 通道接上端 `vmid` |
 | 波形被切平、看不出趋势 | 通道刻度太大或偏置不对 | 调小 `a_scale`，用 `a_offset` 移进屏幕 |
-| 保存 docx 报 err=5 | 文件只读或正被 Word/WPS 打开 | 去掉只读属性；先关闭占用它的程序 |
+| 保存 docx 报 err=5 / PermissionError | 文件只读，或正被 Word/预览占用 | 副本去只读；被占用时先写临时文件再 `os.replace`，失败则另存 `_新版` |
 | Word COM 打不开路径含中文全角括号的文件 | COM 对 `（）` 路径解析失败 | 复制成纯 ASCII 文件名再操作 |
-| 文档里的图被横向拉宽 | 原 `wp:extent` 的宽高比与新图不符 | 用 `scripts/docx_media.py replace` |
+| 文档里的图被横向拉宽 | 原 `wp:extent` 的宽高比与新图不符 | 用 `scripts/docx_media.py replace`，它会按新图比例改尺寸 |
+| 同一张图在文档里出现两次 | 多个小节复用了同一张原图 | 换一张不同视角/仪器配置的原图；zip 层查 media 哈希重复 |
 | 表格单元格文字被挤成两行 | 列宽不足 | `AutoFitBehavior(1)` 按内容自适应 |
+| 图片标签显示成方块 | Pillow 默认字体不含中文 | 报告用图本来就不该加字；确实要加时显式指定系统中文字体：Windows `C:/Windows/Fonts/msyh.ttc`，macOS `/System/Library/Fonts/PingFang.ttc` |
 
 ## 资源
 
@@ -189,3 +216,8 @@ python scripts/preflight.py
 - `references/docx-report-editing.md` — docx 回填的底层操作与坑（zip 结构、run 级改写、表格自适应、PDF 复核）。
 - `references/theory-formulas.md` — RC/RL 一阶电路公式、三张表的口径定义与换算。
 - `references/worked-example.md` — 实验三「一阶电路的动态响应分析」完整案例：参数、spec、档位、数据核对、回填与交付。
+
+### 根目录
+
+- `INSTALL.md` — 各 agent 的安装方式（WorkBuddy / Claude Code / Cursor / Codex / 通用）与移植说明。
+- `README.md` — 项目简介、运行环境、验收清单一页速览。

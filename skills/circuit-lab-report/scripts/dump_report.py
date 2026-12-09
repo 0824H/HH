@@ -7,8 +7,8 @@
     python dump_report.py 报告.docx --tables-only
     python dump_report.py 报告.docx --out dump.txt
 
-注意：不要用普通 python 跑，先用能 import docx 的解释器。本机可用
-$TENCENT_DOCX_PYTHON；找不到时脚本会给出提示。
+注意：只依赖 python-docx（pip install python-docx）。若当前解释器没装，
+换一个装了的解释器来跑即可，脚本不依赖任何平台特有的环境变量。
 """
 
 import argparse
@@ -27,8 +27,9 @@ def main():
         from docx import Document
     except ImportError:
         raise SystemExit(
-            "缺少 python-docx。请改用带该库的解释器，例如：\n"
-            '  "$TENCENT_DOCX_PYTHON" dump_report.py 报告.docx'
+            "缺少 python-docx。装一下再跑：\n"
+            "  python -m pip install python-docx\n"
+            "装了多个 Python 的话，换成装了该库的那个解释器。"
         )
 
     d = Document(args.docx)

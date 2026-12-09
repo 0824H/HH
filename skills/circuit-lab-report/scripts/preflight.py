@@ -27,6 +27,38 @@ BANNER = (
     "===== 环境门禁 FAIL ====="
 )
 
+# 与平台无关的 Python 依赖：(显示名, import 名, 是否必需, 修复命令, 用途)
+PY_DEPS = [
+    ("python-docx", "docx", True,
+     "python -m pip install python-docx", "docx 读写、报告回填"),
+    ("Pillow", "PIL", False,
+     "python -m pip install Pillow", "截图裁剪、图片格式转换（可选）"),
+]
+
+
+def check_python_libs():
+    """检查当前解释器能否 import 这些库。不依赖任何平台特有的环境变量。"""
+    checks = []
+    for dist, mod, required, fix, used_by in PY_DEPS:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", f"import {mod}"],
+                capture_output=True, text=True, timeout=60,
+            )
+            ok = proc.returncode == 0
+            detail = "已安装" if ok else "未安装，当前解释器无法 import"
+        except Exception as e:  # noqa: BLE001
+            ok, detail = False, f"探测失败：{e}"
+        checks.append({
+            "name": f"Python 库 {dist}",
+            "ok": ok,
+            "required": required,
+            "detail": detail,
+            "needed_by": used_by,
+            "fix": None if ok else fix,
+        })
+    return checks
+
 
 def run_doctor():
     if not MSIM.exists():
@@ -54,7 +86,12 @@ def human_report(data):
     ok = bool(data.get("ok"))
     lines.append(f"doctor.ok = {ok}")
     for c in data.get("checks", []):
-        mark = "OK " if c.get("ok") else "MISS"
+        if c.get("ok"):
+            mark = "OK "
+        elif c.get("required", True):
+            mark = "MISS"
+        else:
+            mark = "OPT "
         lines.append(f"  [{mark}] {c.get('name')}: {c.get('detail')} "
                      f"(用于 {c.get('needed_by', '-')})")
         if not c.get("ok") and c.get("fix"):
@@ -73,7 +110,17 @@ def main():
                   "verdict": "STOP", "reason": "无法完成环境自检，禁止继续实验任务。"}
         code = 2
     else:
-        ok = bool(data.get("ok"))
+        # doctor 里标注"（可选）"的检查不应拦停任务（如 node_decoder 只影响 parts fetch）
+        for c in data.get("checks", []):
+            text = f"{c.get('needed_by') or ''} {c.get('detail') or ''}"
+            if "可选" in text:
+                c["required"] = False
+        # 合并本机 Python 库检查（python-docx 必需、Pillow 可选）
+        data.setdefault("checks", []).extend(check_python_libs())
+        hard_fail = [c for c in data["checks"]
+                     if not c.get("ok") and c.get("required", True)]
+        ok = bool(data.get("ok")) and not hard_fail
+        data["ok"] = ok
         missing = [c for c in data.get("checks", []) if not c.get("ok")]
         result = {
             "ok": ok,
